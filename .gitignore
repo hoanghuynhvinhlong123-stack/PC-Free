@@ -1,0 +1,15 @@
+# Local Windows credentials — never commit
+.env
+.env.*
+!.env.example
+*.local
+
+# Local VM/runtime data
+windows-data/
+docker-data/
+*.qcow2
+*.img
+*.iso
+
+# Temporary KVM override
+.pc-free-kvm.override.yml
