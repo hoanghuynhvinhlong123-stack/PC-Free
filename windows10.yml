@@ -1,0 +1,26 @@
+# PC-Free Windows 10 — tuned for a 2-vCPU / 8-GB Codespace.
+# Keep credentials in the untracked .env file (see .env.example).
+services:
+  windows:
+    image: dockurr/windows:latest
+    container_name: windows
+    environment:
+      VERSION: "10"
+      USERNAME: ${WINDOWS_USERNAME:?Set WINDOWS_USERNAME in .env}
+      PASSWORD: ${WINDOWS_PASSWORD:?Set WINDOWS_PASSWORD in .env}
+      RAM_SIZE: "6G"
+      CPU_CORES: "2"
+      DISK_SIZE: "32G"
+    cap_add:
+      - NET_ADMIN
+    ports:
+      # Codespaces should keep this forwarded port PRIVATE.
+      - "8006:8006"
+    volumes:
+      # Persistent Windows system disk; separate from Docker's data-root.
+      - windows-data:/storage
+    stop_grace_period: 2m
+    restart: unless-stopped
+
+volumes:
+  windows-data:
