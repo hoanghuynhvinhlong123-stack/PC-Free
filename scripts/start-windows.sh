@@ -9,14 +9,6 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-set -a
-# shellcheck disable=SC1091
-source ./.env
-set +a
-
-: "${WINDOWS_USERNAME:?Set WINDOWS_USERNAME in .env}"
-: "${WINDOWS_PASSWORD:?Set WINDOWS_PASSWORD in .env}"
-
 if ! command -v docker >/dev/null 2>&1; then
   echo "Docker CLI not found in this Codespace."
   exit 1
@@ -30,26 +22,42 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
+# Compose reads .env itself. Validate without sourcing it in the shell.
+if ! docker compose -f windows10.yml config -q; then
+  echo "Invalid Compose configuration or missing .env values. Check .env locally."
+  exit 1
+fi
+
 ROOT="$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)"
 if [[ "$ROOT" != "/tmp/docker-data" ]]; then
   echo "Warning: Docker Root Dir is '$ROOT', not /tmp/docker-data."
   echo "The daemon storage change may not have been applied; check docker info."
 fi
 
-if [[ -c /dev/kvm ]]; then
-  OVERRIDE="$(mktemp)"
-  trap 'rm -f "$OVERRIDE"' EXIT
-  cat > "$OVERRIDE" <<'YAML'
-services:
-  windows:
-    devices:
-      - /dev/kvm:/dev/kvm
-YAML
-  echo "KVM device found: enabling hardware virtualization."
+OVERRIDE="$(mktemp)"
+trap 'rm -f "$OVERRIDE"' EXIT
+{
+  echo 'services:'
+  echo '  windows:'
+  if [[ -c /dev/kvm ]]; then
+    echo '    devices:'
+    echo '      - /dev/kvm:/dev/kvm'
+    echo '    environment:'
+    echo '      KVM: "Y"'
+    echo "KVM device found: hardware virtualization will be enabled."
+  else
+    echo "Warning: /dev/kvm is unavailable. Windows may use software emulation and run very slowly."
+    echo "If startup fails or performance is unusable, this Codespace host may not support Windows virtualization."
+  fi
+  if [[ -c /dev/net/tun ]]; then
+    if [[ ! -c /dev/kvm ]]; then echo '    devices:'; fi
+    echo '      - /dev/net/tun:/dev/net/tun'
+  fi
+} > "$OVERRIDE"
+
+if [[ -c /dev/kvm || -c /dev/net/tun ]]; then
   docker compose -f windows10.yml -f "$OVERRIDE" up -d
 else
-  echo "Warning: /dev/kvm is unavailable. Windows may use software emulation and run very slowly."
-  echo "If startup fails or performance is unusable, this Codespace host may not support Windows virtualization."
   docker compose -f windows10.yml up -d
 fi
 
